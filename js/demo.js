@@ -35,7 +35,12 @@ var Demo = (function () {
     ['NM2-X1', 'Thống kê NM2 – Xưởng 1', 'NHAP', 'NM2-X1'],
     ['NM2-X2', 'Thống kê NM2 – Xưởng 2', 'NHAP', 'NM2-X2']
   ].forEach(function (u) { users[u[0]] = { ten: u[1], vaiTro: u[2], phamVi: u[3], pin: '123456', dangDung: true, ghiChu: '' }; });
-  var cfg = { GIO_CHOT: '23:59', CHO_SUA_TRONG_NGAY: 'TRUE', NGAY_NGHI_TUAN: 'CN', NGUONG_DO: '0.9', NGUONG_VANG: '0.95' };
+  var cfg = { GIO_CHOT: '23:59', CHO_SUA_TRONG_NGAY: 'TRUE', NGAY_NGHI_TUAN: 'CN', NGUONG_DO: '0.9', NGUONG_VANG: '0.95', PHIEN_GIO: '6', XEM_CONG_KHAI: 'TRUE',
+    TEN_NM1: 'Công ty TNHH Đồ gỗ Nghĩa Sơn', TEN_NM2: 'Công ty TNHH SXTM Đồ gỗ Nghĩa Sơn' };
+  var CFG_Y = { GIO_CHOT: 'Giờ chốt nhập trong ngày (HH:mm).', CHO_SUA_TRONG_NGAY: 'Được sửa số đã gửi trước giờ chốt.', NGAY_NGHI_TUAN: 'Ngày nghỉ trong tuần.',
+    NGUONG_DO: 'Ngưỡng cảnh báo đỏ.', NGUONG_VANG: 'Ngưỡng cảnh báo vàng.', PHIEN_GIO: 'Số giờ giữ đăng nhập (tối đa 6).', XEM_CONG_KHAI: 'Xem Dashboard/Báo cáo không cần đăng nhập.',
+    TEN_NM1: 'Tên đầy đủ NM1', TEN_NM2: 'Tên đầy đủ NM2' };
+  var ngayNghi = [];
   var records = [], logs = [], sessions = {};
 
   function now() {
@@ -86,7 +91,7 @@ var Demo = (function () {
   function ix(dv) {
     var dm = dv ? danhMuc.filter(function (bp) { return dv === 'KTB' ? bp.rieng : bp.donVi === dv; }) : danhMuc;
     var set = {}; dm.forEach(function (bp) { set[bp.maBP] = 1; });
-    return C.buildIndex({ danhMuc: dm, records: dv ? records.filter(function (r) { return set[r.maBP]; }) : records, cfg: cfg, ngayNghi: [] });
+    return C.buildIndex({ danhMuc: dm, records: dv ? records.filter(function (r) { return set[r.maBP]; }) : records, cfg: cfg, ngayNghi: ngayNghi.map(function (n) { return n.ngay; }) });
   }
   function err(m) { return { ok: false, error: m }; }
   function sess(t) { return sessions[t] || null; }
@@ -175,6 +180,46 @@ var Demo = (function () {
     return userList();
   }
 
+  function catalog() {
+    var I = ix();
+    return { ok: true, today: now().ymd,
+      danhMuc: danhMuc.map(function (b) { var o = {}; for (var k in b) o[k] = b[k]; o.soNgayDuLieu = (I.byBp[b.maBP] || []).length; return o; }),
+      cauHinh: Object.keys(CFG_Y).map(function (k) { return { khoa: k, giaTri: String(cfg[k]), yNghia: CFG_Y[k] }; }),
+      ngayNghi: ngayNghi.slice().sort(function (a, b) { return a.ngay < b.ngay ? -1 : 1; }) };
+  }
+  function dmSave(q) {
+    var ex = q.moi ? null : danhMuc.filter(function (b) { return b.maBP === q.maBP; })[0];
+    if (!q.moi && !ex) throw new Error('Không tìm thấy bộ phận.');
+    if (!String(q.boPhan || '').trim()) throw new Error('Nhập tên bộ phận.');
+    var bc = Number(q.bcGoc), tv = Number(q.tvGoc);
+    if (!(bc >= 0) || !(tv >= 0) || Math.floor(bc) !== bc || Math.floor(tv) !== tv) throw new Error('Số gốc phải là số nguyên ≥ 0.');
+    var doiGoc = ex && (ex.bcGoc !== bc || ex.tvGoc !== tv), coDL = ex && recsOf(ex.maBP).length > 0;
+    if (doiGoc && coDL && !q.apDung) throw new Error('Bộ phận đã có số liệu: khi đổi số gốc phải chọn "Áp dụng từ" (ngày bắt đầu dùng số mới).');
+    var dv = ex ? ex.donVi : String(q.donVi || '').toUpperCase(), b = ex;
+    if (!b) {
+      var n = danhMuc.filter(function (x) { return x.donVi === dv; }).length + 1;
+      b = { stt: danhMuc.length + 1, maBP: dv + '-' + ('0' + n).slice(-2), donVi: dv }; danhMuc.push(b);
+    }
+    b.xuong = String(q.xuong || '').toUpperCase(); b.boPhan = String(q.boPhan).trim(); b.bcGoc = bc; b.tvGoc = tv; b.apDung = q.apDung || '';
+    b.rieng = !!q.rieng; b.dangDung = q.dangDung !== false; b.ghiChu = q.ghiChu || '';
+    C.buildIndex({ danhMuc: danhMuc, records: [], cfg: cfg });
+    var nCap = (doiGoc || ex) ? C.recalcChain(b, recsOf(b.maBP), null).length : 0;
+    var r = catalog(); r.msg = (q.moi ? 'Đã thêm bộ phận ' + b.maBP + '.' : 'Đã lưu ' + b.maBP + '.') + (nCap ? ' Đã tính lại quân số ' + nCap + ' ngày.' : ''); return r;
+  }
+  function chSave(q) {
+    var v = q.values || {};
+    if (!/^\d{1,2}:\d{2}$/.test(String(v.GIO_CHOT || ''))) throw new Error('Giờ chốt phải dạng HH:mm (VD 23:59).');
+    if (Number(v.NGUONG_DO) > Number(v.NGUONG_VANG)) throw new Error('Ngưỡng đỏ phải nhỏ hơn hoặc bằng ngưỡng vàng.');
+    Object.keys(CFG_Y).forEach(function (k) { if (v[k] !== undefined) cfg[k] = typeof v[k] === 'boolean' ? (v[k] ? 'TRUE' : 'FALSE') : String(v[k]); });
+    var r = catalog(); r.cfg = cfg; r.msg = 'Đã lưu cấu hình.'; return r;
+  }
+  function nnSave(q) {
+    if (!C.isYmd(q.ngay)) throw new Error('Chọn ngày hợp lệ.');
+    ngayNghi = ngayNghi.filter(function (n) { return n.ngay !== q.ngay; });
+    if (!q.xoa) ngayNghi.push({ ngay: q.ngay, lyDo: q.lyDo || '' });
+    var r = catalog(); r.msg = q.xoa ? 'Đã xóa ngày nghỉ.' : 'Đã lưu ngày nghỉ.'; return r;
+  }
+
   function handle(q) {
     generate();
     try {
@@ -218,6 +263,10 @@ var Demo = (function () {
           var bpD = danhMuc.filter(function (b) { return b.maBP === del.maBP; })[0]; if (bpD) C.recalcChain(bpD, recsOf(bpD.maBP), dd);
           return adminDay(dd);
         case 'userList': need(['ADMIN']); return userList();
+        case 'catalog': need(['ADMIN']); return catalog();
+        case 'danhMucSave': need(['ADMIN']); return dmSave(q);
+        case 'cauHinhSave': need(['ADMIN']); return chSave(q);
+        case 'ngayNghiSave': need(['ADMIN']); return nnSave(q);
         case 'userSave': need(['ADMIN']); var us = userSave(s, q); us.msg = q.moi ? 'Đã thêm người dùng ' + String(q.ma).toUpperCase() + '.' : 'Đã lưu người dùng ' + String(q.ma).toUpperCase() + (q.pin ? ' và đặt PIN mới.' : '.'); return us;
         case 'changePin':
           if (String(q.pinCu) !== users[s.ma].pin) return err('PIN hiện tại không đúng.');

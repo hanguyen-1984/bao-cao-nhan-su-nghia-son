@@ -474,7 +474,8 @@
       '<div class="kpi hero"><div class="lb">Tỷ lệ chuyên cần ' + esc(scopeName) + '</div><div class="v">' + fp(t.tyLe) + '</div><div class="s">' + statusChip(t.mucDo, cfg) +
       (t.chenh !== null ? ' ' + deltaHtml(t.chenh) + ' điểm so với ' + shortDate(R.ngayTruoc) : '') +
       ' · Tháng: ' + fp(R.thang.tyLe) + '</div></div>' +
-      kpi('Quân số trong ngày', fi(t.quanSo), 'Đầu ngày ' + fi(t.tongDau) + ' · chính thức ' + fi(t.bcDau) + ' · thời vụ ' + fi(t.tvDau)) +
+      kpi('Quân số trong ngày', fi(t.quanSo), 'Đầu ngày ' + fi(t.tongDau) + ' · chính thức ' + fi(t.bcDau) + ' · thời vụ ' + fi(t.tvDau) +
+        (t.quanSoChuaNhap ? '<br>Gồm ' + fi(t.quanSoChuaNhap) + ' người của bộ phận chưa nhập (lấy theo quân số cuốn chiếu)' : '')) +
       kpi('Hiện diện', fi(t.hienDien), 'Nghỉ phép ' + fi(t.tongVang) + ' (chính thức ' + fi(t.vangBC) + ' · thời vụ ' + fi(t.vangTV) + ')' +
         (t.diTC || t.denTC ? '<br>Tăng cường: đi ' + fi(t.diTC) + ' · đến ' + fi(t.denTC) + ' → thực tế ' + fi(t.thucTe) : '')) +
       kpi('Tăng ca', fi(t.tangCa) + ' <small style="font-size:.5em;font-weight:600">người</small>', fh(t.gioTC) + ' giờ hôm nay · tháng ' + fh(R.thang.gioTC) + ' giờ') +
@@ -484,7 +485,7 @@
       var col = g.nhom === 'rieng' ? COLOR.rieng : unitColor(g.key, i);
       return '<div class="unit"><div class="hd"><span class="dot" style="background:' + col + '"></span>' + esc(g.label) + '</div><div class="rt">' + (g.soBP ? fp(g.tyLe) : '—') +
         ' ' + (g.soBP ? statusChip(g.mucDo, cfg) : '') + '</div><div class="bar"><i style="width:' + (g.tyLe ? (g.tyLe * 100).toFixed(1) : 0) + '%;background:' + col + '"></i></div>' +
-        '<div class="meta"><span>Hiện diện ' + fi(g.hienDien) + '/' + fi(g.quanSo) + '</span><span>Nhập ' + g.soBP + '/' + g.soBPTong + ' BP</span></div>' +
+        '<div class="meta"><span>Hiện diện ' + fi(g.hienDien) + '/' + fi(g.quanSoNhap) + ' · quân số ' + fi(g.quanSo) + '</span><span>Nhập ' + g.soBP + '/' + g.soBPTong + ' BP</span></div>' +
         '<div class="meta"><span>Nghỉ phép ' + fi(g.tongVang) + ' (CT ' + fi(g.vangBC) + ' · TV ' + fi(g.vangTV) + ')' + (g.diTC || g.denTC ? ' · TC đi ' + fi(g.diTC) + '/đến ' + fi(g.denTC) : '') + '</span><span>' + deltaHtml(g.chenh) + (g.chenh !== null ? ' điểm' : '') + '</span></div></div>';
     }).join('') + '</div></div>';
     html += '<div class="grid g-21" style="margin-top:16px"><div class="card"><h3>Xu hướng tỷ lệ chuyên cần <small>45 ngày gần nhất có dữ liệu</small></h3><div class="chart-box"><canvas id="c-trend" role="img" aria-label="Biểu đồ xu hướng tỷ lệ chuyên cần"></canvas></div></div>' +
@@ -517,7 +518,7 @@
       data: { labels: xs.map(function (x) { return x.label; }), datasets: [{ label: 'Tỷ lệ chuyên cần', data: xs.map(function (x) { return x.tyLe; }),
         backgroundColor: xs.map(function (x, i) { return unitColor(x.label.slice(0, 3), i); }), borderRadius: 4, borderSkipped: 'start', maxBarThickness: 24 }] },
       options: { indexAxis: 'y', scales: { x: pctScale(xs.map(function (x) { return x.tyLe; }), true), y: { grid: { display: false } } },
-        plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (c) { var x = xs[c.dataIndex]; return ' ' + fp(x.tyLe) + ' · hiện diện ' + x.hienDien + '/' + x.quanSo + ' · ' + x.soBP + '/' + x.soBPTong + ' BP'; } } } } }
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (c) { var x = xs[c.dataIndex]; return ' ' + fp(x.tyLe) + ' · hiện diện ' + x.hienDien + '/' + x.quanSoNhap + ' · ' + x.soBP + '/' + x.soBPTong + ' BP'; } } } } }
     });
   }
   function cleanupCharts() { S.charts.forEach(function (c) { c.destroy(); }); S.charts = []; }
@@ -565,7 +566,7 @@
     ['diTC', 'Đi tăng cường'], ['denTC', 'Đến tăng cường'], ['thucTe', 'Thực tế làm việc']
   ];
   function aggCells(a, entered) {
-    return AGG_COLS.map(function (c) { return '<td class="num">' + (entered || c[0] === 'bcDau' || c[0] === 'tvDau' || c[0] === 'tongDau' ? fi(a[c[0]]) : '') + '</td>'; }).join('') +
+    return AGG_COLS.map(function (c) { return '<td class="num">' + (entered || c[0] === 'bcDau' || c[0] === 'tvDau' || c[0] === 'tongDau' || c[0] === 'quanSo' ? fi(a[c[0]]) : '') + '</td>'; }).join('') +
       '<td class="num ' + lvlClass(a.mucDo) + '">' + fp(a.tyLe) + '</td><td class="num">' + fp(a.tyLeTruoc) + '</td><td class="num">' + deltaHtml(a.chenh) +
       '</td><td class="num">' + (entered ? fi(a.tangCa) : '') + '</td><td class="num">' + (entered ? fh(a.gioTC) : '') + '</td><td class="nowrap">' + esc(a.canhBao || '') + '</td>';
   }
@@ -579,7 +580,7 @@
     api('dailyReport', { ngay: ngay }).then(function (d) {
       var R = d.report;
       var html = '<div class="page-head"><div><h1>Báo cáo nhân sự ngày ' + fd(R.ngay) + ' (' + R.thu + ')</h1><div class="sub">Đã nhập ' + R.daNhap + '/' + R.tongBP +
-        ' bộ phận' + (R.ngayTruoc ? ' · so sánh với ngày ' + fd(R.ngayTruoc) : '') + ' · tỷ lệ chỉ tính bộ phận đã nhập</div></div><div class="tools">' +
+        ' bộ phận' + (R.ngayTruoc ? ' · so sánh với ngày ' + fd(R.ngayTruoc) : '') + ' · tổng đầu ngày và quân số gồm cả bộ phận chưa nhập (cuốn chiếu); tỷ lệ chỉ tính bộ phận đã nhập</div></div><div class="tools">' +
         '<input type="date" class="input" id="r-ngay" max="' + todayVN() + '" value="' + R.ngay + '"><button class="btn" id="r-csv">Xuất CSV</button><button class="btn" onclick="window.print()">In</button></div></div>';
       html += '<div class="card"><h3>I. Tổng hợp theo đơn vị</h3><div class="tbl-wrap"><table class="tbl"><thead>' + aggHead('Đơn vị') + '</thead><tbody>' +
         R.groups.map(function (g) {
@@ -728,12 +729,14 @@
   // =====================================================================
   function viewQuanTri(h) {
     var sub = h.sub || 'nhap-bu';
-    var tabs = [['nhap-bu', 'Nhập bù / sửa số liệu'], ['nguoi-dung', 'Người dùng & PIN'], ['lich-su', 'Lịch sử chỉnh sửa']];
+    var tabs = [['nhap-bu', 'Nhập bù / sửa số liệu'], ['danh-muc', 'Danh mục bộ phận'], ['cau-hinh', 'Cấu hình & ngày nghỉ'], ['nguoi-dung', 'Người dùng & PIN'], ['lich-su', 'Lịch sử chỉnh sửa']];
     $('#main').innerHTML = '<div class="tabs">' + tabs.map(function (t) {
       return '<a href="#/quan-tri/' + t[0] + '" class="' + (t[0] === sub ? 'on' : '') + '">' + t[1] + '</a>';
     }).join('') + (CFG.SHEET_URL ? '<a href="' + esc(CFG.SHEET_URL) + '" target="_blank" rel="noopener">Mở Google Sheet ↗</a>' : '') + '</div><div id="qt"><div class="empty">Đang tải…</div></div>';
     if (sub === 'lich-su') return qtLichSu();
     if (sub === 'nguoi-dung') return qtNguoiDung();
+    if (sub === 'danh-muc') return qtDanhMuc();
+    if (sub === 'cau-hinh') return qtCauHinh();
     qtNhapBu(h.q.ngay || '');
   }
   function qtNhapBu(ngay) {
@@ -941,6 +944,128 @@
       api('userSave', body).then(function (d) { U.users = d.users; U.scope = d.scope; renderUsers(d.msg); toast(d.msg, 'ok'); })
         .catch(function (e) { btn.disabled = false; toast(e.message, 'err'); });
     };
+  }
+
+  // =====================================================================
+  // DANH MỤC BỘ PHẬN
+  // =====================================================================
+  var DM = { data: null, q: '', dv: '', ngung: false };
+  function qtErr(e) { $('#qt').innerHTML = '<div class="banner crit">' + esc(e.message) + '</div>'; }
+  function qtDanhMuc() { api('catalog').then(function (d) { DM.data = d; renderDanhMuc(); }).catch(qtErr); }
+  function renderDanhMuc(msg) {
+    var d = DM.data, all = d.danhMuc, dvs = uniq(all.map(function (b) { return b.donVi; })).sort();
+    var q = DM.q.toLowerCase(), list = all.filter(function (b) {
+      return (!DM.dv || b.donVi === DM.dv) && (DM.ngung || b.dangDung) && (!q || (b.maBP + ' ' + b.boPhan + ' ' + b.xuong).toLowerCase().indexOf(q) >= 0);
+    });
+    var tong = dvs.map(function (dv) {
+      var a = all.filter(function (b) { return b.donVi === dv && b.dangDung; });
+      return '<span class="chip info">' + esc(dv) + ': ' + a.length + ' BP · CT ' + fi(a.reduce(function (s, b) { return s + b.bcGoc; }, 0)) + ' · TV ' + fi(a.reduce(function (s, b) { return s + b.tvGoc; }, 0)) + '</span>';
+    }).join(' ');
+    var html = '<div class="page-head"><div><h1>Danh mục bộ phận</h1><div class="sub">' + tong + ' <span class="muted">· số gốc, quân số thực tế tự cuốn chiếu theo ngày</span></div></div>' +
+      '<div class="tools"><select class="input" id="dm-dv"><option value="">Tất cả đơn vị</option>' + dvs.map(function (x) { return '<option' + (x === DM.dv ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>' +
+      '<input class="input" id="dm-q" placeholder="Tìm bộ phận…" style="width:170px" value="' + esc(DM.q) + '">' +
+      '<label class="chip" style="cursor:pointer"><input type="checkbox" id="dm-ngung"' + (DM.ngung ? ' checked' : '') + '> Hiện bộ phận ngừng dùng</label>' +
+      '<button class="btn primary" id="dm-add">+ Thêm bộ phận</button></div></div>' + (msg ? '<div class="banner info">' + esc(msg) + '</div>' : '') + '<div id="dm-form"></div>' +
+      '<div class="card"><div class="tbl-wrap" style="max-height:70vh"><table class="tbl"><thead><tr><th>Mã</th><th>Đơn vị</th><th>Xưởng</th><th style="text-align:left">Bộ phận</th><th>CT gốc</th><th>TV gốc</th>' +
+      '<th>Áp dụng từ</th><th>Hiển thị riêng</th><th>Trạng thái</th><th>Ngày có số liệu</th><th></th></tr></thead><tbody>' +
+      (list.length ? list.map(function (b) {
+        return '<tr' + (b.dangDung ? '' : ' class="muted"') + '><td class="nowrap"><b>' + esc(b.maBP) + '</b></td><td>' + esc(b.donVi) + '</td><td>' + esc(b.xuong ? C.tenXuong(C.normXuong(b.donVi, b.xuong)).split(' · ')[1] : '—') +
+          '</td><td class="bp">' + esc(b.boPhan) + (b.ghiChu ? '<small>' + esc(b.ghiChu) + '</small>' : '') + '</td><td class="num">' + fi(b.bcGoc) + '</td><td class="num">' + fi(b.tvGoc) + '</td><td>' + (b.apDung ? fd(b.apDung) : '') +
+          '</td><td>' + (b.rieng ? '<span class="chip info">Có</span>' : '') + '</td><td>' + (b.dangDung ? '<span class="chip good">Đang dùng</span>' : '<span class="chip">Ngừng</span>') +
+          '</td><td class="num">' + (b.soNgayDuLieu || '') + '</td><td><button class="btn sm" data-dm="' + esc(b.maBP) + '">Sửa</button></td></tr>';
+      }).join('') : '<tr><td colspan="11" class="empty">Không có bộ phận phù hợp.</td></tr>') + '</tbody></table></div>' +
+      '<div class="muted" style="margin-top:8px;font-size:12.5px">Không xóa bộ phận đã có số liệu – chọn <b>Ngừng dùng</b> để ẩn khỏi form nhập và báo cáo mà vẫn giữ lịch sử.</div></div>';
+    $('#qt').innerHTML = html;
+    $('#dm-dv').onchange = function () { DM.dv = this.value; renderDanhMuc(); };
+    $('#dm-ngung').onchange = function () { DM.ngung = this.checked; renderDanhMuc(); };
+    $('#dm-q').oninput = function () { DM.q = this.value; var p = this.selectionStart; renderDanhMuc(); var i = $('#dm-q'); i.focus(); i.setSelectionRange(p, p); };
+    $('#dm-add').onclick = function () { dmForm(null); };
+    $$('[data-dm]').forEach(function (b) { b.onclick = function () { dmForm(all.filter(function (x) { return x.maBP === b.dataset.dm; })[0]); }; });
+  }
+  function dmForm(b) {
+    var isNew = !b, all = DM.data.danhMuc, dvs = uniq(all.map(function (x) { return x.donVi; })).sort();
+    var xs = uniq(all.map(function (x) { return x.xuong; }).filter(Boolean).map(function (x) { return x.replace(/^NM\d+-/, ''); })).sort();
+    var v = function (k, def) { return esc(isNew ? (def === undefined ? '' : def) : (b[k] === undefined || b[k] === null ? '' : b[k])); };
+    var html = '<div class="card" style="margin-bottom:16px;border-color:var(--brand-green)"><h3>' + (isNew ? 'Thêm bộ phận mới' : 'Sửa bộ phận ' + esc(b.maBP)) + '</h3><form id="f-dm" autocomplete="off"><div class="grid g2" style="gap:12px">' +
+      '<label class="fld">Đơn vị' + (isNew ? '<input class="input" id="dm-f-dv" list="dm-dvs" value="' + esc(DM.dv || dvs[0] || 'NM1') + '" autocapitalize="characters"><datalist id="dm-dvs">' + dvs.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>'
+        : '<input class="input" value="' + esc(b.donVi) + '" disabled>') + '</label>' +
+      '<label class="fld">Xưởng / nhóm (VP, X1, X2, KHO…)<input class="input" id="dm-f-x" list="dm-xs" value="' + esc(isNew ? '' : String(b.xuong || '').replace(/^NM\d+-/, '')) + '" autocapitalize="characters"><datalist id="dm-xs">' +
+        xs.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></label>' +
+      '<label class="fld" style="grid-column:1/-1">Tên bộ phận<input class="input" id="dm-f-ten" maxlength="100" placeholder="VD: NM1 - SƠN" value="' + v('boPhan') + '"></label>' +
+      '<label class="fld">Quân số gốc – Chính thức<input class="input" id="dm-f-bc" type="number" min="0" step="1" inputmode="numeric" value="' + v('bcGoc', 0) + '"></label>' +
+      '<label class="fld">Quân số gốc – Thời vụ<input class="input" id="dm-f-tv" type="number" min="0" step="1" inputmode="numeric" value="' + v('tvGoc', 0) + '"></label>' +
+      '<label class="fld">Áp dụng số gốc từ ngày<input class="input" id="dm-f-ad" type="date" max="' + esc(DM.data.today) + '" value="' + v('apDung') + '"></label>' +
+      '<label class="fld">Ghi chú<input class="input" id="dm-f-gc" maxlength="200" value="' + v('ghiChu') + '"></label></div>' +
+      '<div class="muted" style="margin-top:8px;font-size:12.5px">' + (isNew ? 'Mã bộ phận được tạo tự động (VD NM1-20). ' : (b.soNgayDuLieu ? 'Bộ phận đã có ' + b.soNgayDuLieu + ' ngày số liệu: nếu đổi số gốc phải chọn ngày áp dụng – các ngày trước giữ nguyên, các ngày từ ngày áp dụng được tính lại. ' : '')) +
+      'Để trống "Áp dụng từ" nếu dùng số gốc từ đầu.</div>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><label class="chip" style="cursor:pointer"><input type="checkbox" id="dm-f-r"' + (!isNew && b.rieng ? ' checked' : '') + '> Hiển thị riêng trong báo cáo (như Kho Thanh Bình)</label>' +
+      '<label class="chip" style="cursor:pointer"><input type="checkbox" id="dm-f-dd"' + (isNew || b.dangDung ? ' checked' : '') + '> Đang dùng (bỏ chọn = ngừng dùng)</label></div>' +
+      '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn primary" type="submit">' + (isNew ? 'Thêm bộ phận' : 'Lưu thay đổi') + '</button><button class="btn" type="button" id="dm-cancel">Hủy</button></div></form></div>';
+    $('#dm-form').innerHTML = html;
+    $('#dm-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('#dm-cancel').onclick = function () { $('#dm-form').innerHTML = ''; };
+    $('#dm-f-ten').focus();
+    $('#f-dm').onsubmit = function (ev) {
+      ev.preventDefault();
+      var body = { moi: isNew, maBP: isNew ? '' : b.maBP, donVi: isNew ? $('#dm-f-dv').value.trim().toUpperCase() : b.donVi, xuong: $('#dm-f-x').value.trim().toUpperCase(),
+        boPhan: $('#dm-f-ten').value.trim(), bcGoc: Number($('#dm-f-bc').value || 0), tvGoc: Number($('#dm-f-tv').value || 0), apDung: $('#dm-f-ad').value,
+        rieng: $('#dm-f-r').checked, dangDung: $('#dm-f-dd').checked, ghiChu: $('#dm-f-gc').value.trim() };
+      if (!body.boPhan) { toast('Nhập tên bộ phận.', 'err'); return; }
+      if (!isNew && !body.dangDung && b.dangDung && !confirm('Ngừng dùng ' + b.boPhan + '? Bộ phận sẽ ẩn khỏi form nhập và báo cáo, số liệu cũ vẫn giữ.')) return;
+      var btn = $('#f-dm button[type=submit]'); btn.disabled = true;
+      api('danhMucSave', body).then(function (r) { DM.data = r; renderDanhMuc(r.msg); toast(r.msg, 'ok'); })
+        .catch(function (e) { btn.disabled = false; toast(e.message, 'err', 8000); });
+    };
+  }
+
+  // =====================================================================
+  // CẤU HÌNH & NGÀY NGHỈ
+  // =====================================================================
+  function qtCauHinh() { api('catalog').then(function (d) { DM.data = d; renderCauHinh(); }).catch(qtErr); }
+  function renderCauHinh(msg) {
+    var d = DM.data, c = {};
+    d.cauHinh.forEach(function (x) { c[x.khoa] = x.giaTri; });
+    var b = function (k, def) { return C.boolCfg(c[k], def); }, pct = function (k, def) { var n = Number(c[k]); return Math.round((isNaN(n) || c[k] === '' ? def : n) * 1000) / 10; };
+    var thu = String(c.NGAY_NGHI_TUAN || 'CN').toUpperCase().split(/[,; ]+/);
+    var html = '<div class="page-head"><div><h1>Cấu hình hệ thống</h1><div class="sub">Áp dụng ngay cho mọi người dùng. Mọi thay đổi được ghi vào Lịch sử.</div></div></div>' + (msg ? '<div class="banner info">' + esc(msg) + '</div>' : '') +
+      '<div class="grid g2" style="align-items:start"><div class="card"><h3>Cấu hình</h3><form id="f-ch" autocomplete="off"><div class="grid g2" style="gap:12px">' +
+      '<label class="fld">Giờ chốt nhập liệu hằng ngày<input class="input" id="ch-gio" type="time" value="' + esc(c.GIO_CHOT || '23:59') + '"></label>' +
+      '<label class="fld">Số giờ giữ đăng nhập (1–6)<input class="input" id="ch-phien" type="number" min="1" max="6" step="1" value="' + esc(c.PHIEN_GIO || 6) + '"></label>' +
+      '<label class="fld">Ngưỡng cảnh báo đỏ (%)<input class="input" id="ch-do" type="number" min="1" max="100" step="0.5" value="' + pct('NGUONG_DO', 0.9) + '"></label>' +
+      '<label class="fld">Ngưỡng cảnh báo vàng (%)<input class="input" id="ch-vang" type="number" min="1" max="100" step="0.5" value="' + pct('NGUONG_VANG', 0.95) + '"></label></div>' +
+      '<div class="fld" style="margin-top:12px">Ngày nghỉ trong tuần (chỉ để nhắc "chưa nhập")</div><div style="margin-top:4px">' + ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(function (t) {
+        return '<label class="chip" style="cursor:pointer;margin:0 6px 6px 0"><input type="checkbox" class="ch-thu" value="' + t + '"' + (thu.indexOf(t) >= 0 ? ' checked' : '') + '> ' + (t === 'CN' ? 'Chủ nhật' : 'Thứ ' + t.slice(1)) + '</label>';
+      }).join('') + '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px"><label class="chip" style="cursor:pointer;align-self:flex-start"><input type="checkbox" id="ch-sua"' + (b('CHO_SUA_TRONG_NGAY', true) ? ' checked' : '') + '> Cho sửa số đã gửi trước giờ chốt</label>' +
+      '<label class="chip" style="cursor:pointer;align-self:flex-start"><input type="checkbox" id="ch-cong"' + (b('XEM_CONG_KHAI', true) ? ' checked' : '') + '> Xem Dashboard &amp; Báo cáo không cần đăng nhập</label></div>' +
+      '<div class="grid" style="gap:12px;margin-top:12px"><label class="fld">Tên đầy đủ NM1<input class="input" id="ch-nm1" maxlength="120" value="' + esc(c.TEN_NM1 || '') + '"></label>' +
+      '<label class="fld">Tên đầy đủ NM2<input class="input" id="ch-nm2" maxlength="120" value="' + esc(c.TEN_NM2 || '') + '"></label></div>' +
+      '<div style="margin-top:16px"><button class="btn primary" type="submit">Lưu cấu hình</button></div></form></div>' +
+      '<div class="card"><h3>Ngày nghỉ lễ / nghỉ chung <small>ngoài ngày nghỉ trong tuần</small></h3><form id="f-nn" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">' +
+      '<label class="fld">Ngày<input class="input" id="nn-ngay" type="date" required></label><label class="fld" style="flex:1;min-width:160px">Lý do<input class="input" id="nn-ly" maxlength="100" placeholder="VD: Tết Dương lịch"></label>' +
+      '<button class="btn primary" type="submit">Thêm</button></form><div class="tbl-wrap" style="margin-top:12px;max-height:55vh"><table class="tbl"><thead><tr><th>Ngày</th><th>Thứ</th><th style="text-align:left">Lý do</th><th></th></tr></thead><tbody>' +
+      (d.ngayNghi.length ? d.ngayNghi.map(function (n) {
+        return '<tr' + (n.ngay < d.today ? ' class="muted"' : '') + '><td class="nowrap">' + fd(n.ngay) + '</td><td>' + C.thu(n.ngay) + '</td><td>' + esc(n.lyDo) + '</td><td><button class="btn sm danger" data-nn="' + esc(n.ngay) + '">Xóa</button></td></tr>';
+      }).join('') : '<tr><td colspan="4" class="empty">Chưa có ngày nghỉ nào.</td></tr>') + '</tbody></table></div></div></div>';
+    $('#qt').innerHTML = html;
+    $('#f-ch').onsubmit = function (ev) {
+      ev.preventDefault();
+      var thuChon = $$('.ch-thu').filter(function (i) { return i.checked; }).map(function (i) { return i.value; });
+      var values = { GIO_CHOT: $('#ch-gio').value, PHIEN_GIO: $('#ch-phien').value, NGUONG_DO: Number($('#ch-do').value) / 100, NGUONG_VANG: Number($('#ch-vang').value) / 100,
+        NGAY_NGHI_TUAN: thuChon.join(','), CHO_SUA_TRONG_NGAY: $('#ch-sua').checked, XEM_CONG_KHAI: $('#ch-cong').checked, TEN_NM1: $('#ch-nm1').value, TEN_NM2: $('#ch-nm2').value };
+      if (!values.XEM_CONG_KHAI && b('XEM_CONG_KHAI', true) && !confirm('Tắt xem công khai: mọi người phải đăng nhập mới xem được Dashboard và Báo cáo. Tiếp tục?')) return;
+      api('cauHinhSave', { values: values }).then(function (r) { DM.data = r; if (r.cfg) S.cfg = r.cfg; renderCauHinh(r.msg); toast(r.msg, 'ok'); }).catch(function (e) { toast(e.message, 'err', 8000); });
+    };
+    $('#f-nn').onsubmit = function (ev) {
+      ev.preventDefault();
+      api('ngayNghiSave', { ngay: $('#nn-ngay').value, lyDo: $('#nn-ly').value }).then(function (r) { DM.data = r; renderCauHinh(r.msg); }).catch(function (e) { toast(e.message, 'err'); });
+    };
+    $$('[data-nn]').forEach(function (x) {
+      x.onclick = function () {
+        if (!confirm('Xóa ngày nghỉ ' + fd(x.dataset.nn) + '?')) return;
+        api('ngayNghiSave', { ngay: x.dataset.nn, xoa: true }).then(function (r) { DM.data = r; renderCauHinh(r.msg); }).catch(function (e) { toast(e.message, 'err'); });
+      };
+    });
   }
 
   function viewDoiPin() {
