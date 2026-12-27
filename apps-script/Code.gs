@@ -249,6 +249,10 @@ function route2_(a, req, user) {
     case 'userList': requireRole_(user, ['ADMIN']); return apiUserList_();
     case 'userSave': requireRole_(user, ['ADMIN']); return apiUserSave_(user, req);
     case 'changePin': return apiChangePin_(user, req);
+    case 'catalog': requireRole_(user, ['ADMIN']); return apiCatalog_();
+    case 'danhMucSave': requireRole_(user, ['ADMIN']); return apiDanhMucSave_(user, req);
+    case 'cauHinhSave': requireRole_(user, ['ADMIN']); return apiCauHinhSave_(user, req);
+    case 'ngayNghiSave': requireRole_(user, ['ADMIN']); return apiNgayNghiSave_(user, req);
     default: throw new Error('Yêu cầu không hợp lệ: ' + a);
   }
 }
@@ -400,6 +404,143 @@ function apiUserSave_(admin, req) {
       tomTat(ex), tomTat(after), pin ? 'Đã đặt PIN mới (không lưu PIN)' : '']]);
     var res = apiUserList_();
     res.msg = isNew ? 'Đã thêm người dùng ' + ma + '.' : 'Đã lưu người dùng ' + ma + (pin ? ' và đặt PIN mới.' : '.');
+    return res;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// =====================================================================
+// DANH MỤC BỘ PHẬN, CẤU HÌNH, NGÀY NGHỈ (Admin sửa trên web thay cho sửa trực tiếp sheet)
+// =====================================================================
+function dmRows_() {
+  var vals = sheet_(SH.DM).getDataRange().getValues(), out = [];
+  for (var i = 1; i < vals.length; i++) {
+    var v = vals[i], ma = String(v[1] || '').trim().toUpperCase();
+    if (!ma) continue;
+    out.push({ _row: i + 1, stt: Number(v[0]) || i, maBP: ma, donVi: String(v[2] || '').trim().toUpperCase(), xuong: String(v[3] || '').trim().toUpperCase(),
+      boPhan: String(v[4] || '').trim(), bcGoc: Number(v[5]) || 0, tvGoc: Number(v[6]) || 0, apDung: ymdOf_(v[7]),
+      rieng: NSCore.boolCfg(v[8], false), dangDung: NSCore.boolCfg(v[9], true), ghiChu: String(v[10] || '') });
+  }
+  return out.sort(function (a, b) { return a.stt - b.stt; });
+}
+function nnRows_() {
+  var sh = sheet_(SH.NN), last = sh.getLastRow(), out = [];
+  if (last < 2) return out;
+  sh.getRange(2, 1, last - 1, 2).getValues().forEach(function (v, i) { var d = ymdOf_(v[0]); if (d) out.push({ _row: i + 2, ngay: d, lyDo: String(v[1] || '') }); });
+  return out.sort(function (a, b) { return a.ngay < b.ngay ? -1 : 1; });
+}
+function apiCatalog_() {
+  var ix = NSCore.buildIndex(loadCtx_()), cfg = loadCfg_(), soNgay = {};
+  Object.keys(ix.byBp).forEach(function (k) { soNgay[k] = ix.byBp[k].length; });
+  return { ok: true, today: nowVN_().ymd,
+    danhMuc: dmRows_().map(function (b) { delete b._row; b.soNgayDuLieu = soNgay[b.maBP] || 0; return b; }),
+    cauHinh: CH_DEFAULT.map(function (r) { return { khoa: r[0], giaTri: cfg[r[0]] !== undefined ? String(cfg[r[0]]) : r[1], yNghia: r[2] }; }),
+    ngayNghi: nnRows_().map(function (n) { delete n._row; return n; }) };
+}
+function apiDanhMucSave_(admin, req) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var isNew = !!req.moi, list = dmRows_(), now = nowVN_();
+    var donVi = String(req.donVi || '').trim().toUpperCase(), xuong = String(req.xuong || '').trim().toUpperCase().replace(/\s+/g, '');
+    var boPhan = String(req.boPhan || '').trim().replace(/\s+/g, ' ').slice(0, 100);
+    var bcGoc = Number(req.bcGoc), tvGoc = Number(req.tvGoc), apDung = String(req.apDung || '').trim();
+    if (!boPhan) throw new Error('Nhập tên bộ phận.');
+    if (xuong && !/^[A-Z0-9][A-Z0-9_-]{0,19}$/.test(xuong)) throw new Error('Mã xưởng chỉ gồm chữ không dấu, số, dấu - (VD VP, X1, X2, KHO).');
+    [['Chính thức gốc', bcGoc], ['Thời vụ gốc', tvGoc]].forEach(function (x) {
+      if (!isFinite(x[1]) || x[1] < 0 || Math.floor(x[1]) !== x[1] || x[1] > 99999) throw new Error(x[0] + ' phải là số nguyên ≥ 0.');
+    });
+    if (apDung && !NSCore.isYmd(apDung)) throw new Error('"Áp dụng từ" phải là ngày hợp lệ.');
+    if (apDung && apDung > now.ymd) throw new Error('"Áp dụng từ" không được sau hôm nay.');
+    var ex = null;
+    if (!isNew) { list.forEach(function (b) { if (b.maBP === String(req.maBP || '').toUpperCase()) ex = b; }); if (!ex) throw new Error('Không tìm thấy bộ phận ' + req.maBP + '.'); donVi = ex.donVi; }
+    else if (!/^[A-Z0-9][A-Z0-9_-]{0,9}$/.test(donVi)) throw new Error('Đơn vị không hợp lệ (VD NM1, NM2).');
+    var dup = list.filter(function (b) { return b.boPhan.toUpperCase() === boPhan.toUpperCase() && (!ex || b.maBP !== ex.maBP); });
+    if (dup.length) throw new Error('Đã có bộ phận cùng tên: ' + dup[0].maBP + '.');
+    var ix = NSCore.buildIndex(loadCtx_()), coDuLieu = ex ? (ix.byBp[ex.maBP] || []).length > 0 : false;
+    var doiGoc = ex && (ex.bcGoc !== bcGoc || ex.tvGoc !== tvGoc);
+    if (doiGoc && coDuLieu && !apDung) throw new Error('Bộ phận đã có số liệu: khi đổi số gốc phải chọn "Áp dụng từ" (ngày bắt đầu dùng số mới).');
+    var dangDung = req.dangDung !== false, rieng = !!req.rieng, ghiChu = sanitize_(String(req.ghiChu || '').slice(0, 200));
+    var sh = sheet_(SH.DM), ma, row;
+    if (isNew) {
+      var maxN = 0;
+      list.forEach(function (b) { var m = new RegExp('^' + donVi + '-(\\d+)$').exec(b.maBP); if (m) maxN = Math.max(maxN, Number(m[1])); });
+      ma = donVi + '-' + ('0' + (maxN + 1)).slice(-2);
+      var stt = list.reduce(function (m, b) { return Math.max(m, b.stt); }, 0) + 1;
+      row = [stt, ma, donVi, xuong, boPhan, bcGoc, tvGoc, apDung, rieng, dangDung, ghiChu];
+      sh.getRange(sh.getLastRow() + 1, 1, 1, DM_COLS.length).setValues([row]);
+      try { sh.getRange(sh.getLastRow(), 9, 1, 2).insertCheckboxes(); } catch (e) { /* bỏ qua */ }
+    } else {
+      ma = ex.maBP;
+      sh.getRange(ex._row, 4, 1, 8).setValues([[xuong, boPhan, bcGoc, tvGoc, apDung, rieng, dangDung, ghiChu]]);
+    }
+    var capNhat = 0;
+    if (doiGoc || (ex && ex.apDung !== apDung)) capNhat = recalcBps_([ma], null);
+    var tt = function (b) { return b ? [b.boPhan, b.xuong, 'CT ' + b.bcGoc, 'TV ' + b.tvGoc, b.apDung ? 'từ ' + b.apDung : '', b.dangDung ? 'Đang dùng' : 'Ngừng'].join(' | ') : ''; };
+    log_([[now.ts, nguoi_(admin), isNew ? 'Thêm bộ phận' : 'Sửa danh mục', '', ma, boPhan, tt(ex),
+      tt({ boPhan: boPhan, xuong: xuong, bcGoc: bcGoc, tvGoc: tvGoc, apDung: apDung, dangDung: dangDung }), capNhat ? 'Tính lại quân số ' + capNhat + ' ngày' : '']]);
+    var res = apiCatalog_();
+    res.msg = (isNew ? 'Đã thêm bộ phận ' + ma + '.' : 'Đã lưu ' + ma + '.') + (capNhat ? ' Đã tính lại quân số ' + capNhat + ' ngày.' : '');
+    return res;
+  } finally {
+    lock.releaseLock();
+  }
+}
+function apiCauHinhSave_(admin, req) {
+  var v = req.values || {}, out = {}, err = [];
+  var get = function (k) { return String(v[k] === undefined ? '' : v[k]).trim(); };
+  var gio = normHM_(get('GIO_CHOT')); if (!gio || Number(gio.slice(0, 2)) > 23 || Number(gio.slice(3)) > 59) err.push('Giờ chốt phải dạng HH:mm (VD 23:59).'); else out.GIO_CHOT = gio;
+  ['CHO_SUA_TRONG_NGAY', 'XEM_CONG_KHAI'].forEach(function (k) { out[k] = NSCore.boolCfg(v[k], false) ? 'TRUE' : 'FALSE'; });
+  var thu = get('NGAY_NGHI_TUAN').toUpperCase().split(/[,; ]+/).filter(Boolean);
+  if (thu.some(function (t) { return ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'].indexOf(t) < 0; })) err.push('Ngày nghỉ trong tuần chỉ gồm CN, T2…T7.'); else out.NGAY_NGHI_TUAN = thu.join(',');
+  var nd = Number(get('NGUONG_DO')), nv = Number(get('NGUONG_VANG'));
+  if (!(nd > 0 && nd < 1) || !(nv > 0 && nv <= 1)) err.push('Ngưỡng phải từ 1% đến 100%.');
+  else if (nd > nv) err.push('Ngưỡng đỏ phải nhỏ hơn hoặc bằng ngưỡng vàng.');
+  else { out.NGUONG_DO = String(nd); out.NGUONG_VANG = String(nv); }
+  var ph = Number(get('PHIEN_GIO')); if (!(ph >= 1 && ph <= 6) || Math.floor(ph) !== ph) err.push('Số giờ giữ đăng nhập từ 1 đến 6.'); else out.PHIEN_GIO = String(ph);
+  ['TEN_NM1', 'TEN_NM2'].forEach(function (k) { var t = get(k).slice(0, 120); if (!t) err.push('Nhập tên đầy đủ ' + k.slice(4) + '.'); else out[k] = sanitize_(t); });
+  if (err.length) throw new Error(err.join('\n'));
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = sheet_(SH.CH), vals = sh.getDataRange().getValues(), cu = loadCfg_(), doi = [];
+    Object.keys(out).forEach(function (k) {
+      if (String(cu[k]) === out[k]) return;
+      doi.push(k + ': ' + cu[k] + ' → ' + out[k]);
+      var r = -1;
+      for (var i = 1; i < vals.length; i++) if (String(vals[i][0]).trim() === k) { r = i + 1; break; }
+      if (r > 0) sh.getRange(r, 2).setValue(out[k]);
+      else { var def = CH_DEFAULT.filter(function (d) { return d[0] === k; })[0]; sh.getRange(sh.getLastRow() + 1, 1, 1, 3).setValues([[k, out[k], def ? def[2] : '']]); vals = sh.getDataRange().getValues(); }
+    });
+    if (doi.length) log_([[nowVN_().ts, nguoi_(admin), 'Sửa cấu hình', '', '', 'CauHinh', '', doi.join('; '), '']]);
+    var res = apiCatalog_(); res.cfg = publicCfg_(loadCfg_());
+    res.msg = doi.length ? 'Đã lưu ' + doi.length + ' thay đổi cấu hình.' : 'Không có thay đổi.';
+    return res;
+  } finally {
+    lock.releaseLock();
+  }
+}
+function apiNgayNghiSave_(admin, req) {
+  var ngay = String(req.ngay || '').trim(), lyDo = sanitize_(String(req.lyDo || '').trim().slice(0, 100));
+  if (!NSCore.isYmd(ngay)) throw new Error('Chọn ngày hợp lệ.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = sheet_(SH.NN), list = nnRows_(), ex = list.filter(function (n) { return n.ngay === ngay; })[0];
+    if (req.xoa) {
+      if (!ex) throw new Error('Không có ngày ' + NSCore.fmtDate(ngay) + ' trong danh sách.');
+      sh.getRange(ex._row, 1, 1, 2).setValues([['', '']]);
+      var rest = nnRows_().map(function (n) { return [n.ngay, n.lyDo]; });
+      if (sh.getLastRow() >= 2) sh.getRange(2, 1, sh.getLastRow() - 1, 2).setValues(sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().map(function () { return ['', '']; }));
+      if (rest.length) sh.getRange(2, 1, rest.length, 2).setValues(rest);
+    } else if (ex) {
+      sh.getRange(ex._row, 2).setValue(lyDo);
+    } else {
+      sh.getRange(sh.getLastRow() + 1, 1, 1, 2).setValues([[ngay, lyDo]]);
+    }
+    log_([[nowVN_().ts, nguoi_(admin), req.xoa ? 'Xóa ngày nghỉ' : 'Thêm/sửa ngày nghỉ', ngay, '', 'NgayNghi', '', lyDo, '']]);
+    var res = apiCatalog_(); res.msg = req.xoa ? 'Đã xóa ngày nghỉ ' + NSCore.fmtDate(ngay) + '.' : 'Đã lưu ngày nghỉ ' + NSCore.fmtDate(ngay) + '.';
     return res;
   } finally {
     lock.releaseLock();

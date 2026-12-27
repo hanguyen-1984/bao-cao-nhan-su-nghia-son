@@ -309,12 +309,24 @@ var NSCore = (function () {
         row.canhBao = canhBao(d, cfg); row.mucDo = mucDo(d, cfg);
       } else {
         var b = baseFor(ix, bp.maBP, ymd);
-        row.bcDau = b.bc; row.tvDau = b.tv; row.tongDau = b.bc + b.tv; row.tyLe = null; row.canhBao = 'Chưa nhập'; row.mucDo = 'chua';
+        row.bcDau = b.bc; row.tvDau = b.tv; row.tongDau = b.bc + b.tv;
+        row.qsBC = b.bc; row.qsTV = b.tv; row.quanSo = b.bc + b.tv; row.tyLe = null; row.canhBao = 'Chưa nhập'; row.mucDo = 'chua';
       }
       return row;
     });
+    // Bộ phận chưa nhập: quân số cuốn chiếu từ lần nhập trước (không có mới/nghỉ việc) vẫn cộng vào tổng đầu ngày và quân số.
+    // Tỷ lệ chuyên cần chỉ tính bộ phận đã nhập (mẫu số = quanSoNhap).
+    var addChuaNhap = function (a, filter) {
+      a.quanSoNhap = a.quanSo; a.quanSoChuaNhap = 0;
+      rows.forEach(function (r) {
+        if (r.daNhap || (filter && !filter(ix.bpMap[r.maBP] || r))) return;
+        a.bcDau += r.bcDau; a.tvDau += r.tvDau; a.tongDau += r.tongDau;
+        a.qsBC += r.bcDau; a.qsTV += r.tvDau; a.quanSo += r.tongDau; a.quanSoChuaNhap += r.tongDau;
+      });
+      return a;
+    };
     var groups = groupDefs(ix).map(function (g) {
-      var a = aggDay(ix, ymd, g.filter), p = prev ? aggDay(ix, prev, g.filter) : null;
+      var a = addChuaNhap(aggDay(ix, ymd, g.filter), g.filter), p = prev ? aggDay(ix, prev, g.filter) : null;
       a.key = g.key; a.label = g.label; a.nhom = g.nhom;
       a.tyLeTruoc = p ? p.tyLe : null;
       a.chenh = a.tyLe !== null && a.tyLeTruoc !== null ? (a.tyLe - a.tyLeTruoc) * 100 : null;
@@ -323,7 +335,7 @@ var NSCore = (function () {
       return a;
     });
     var xuong = xuongDefs(ix).map(function (g) {
-      var a = aggDay(ix, ymd, g.filter); a.key = g.key; a.label = g.label; a.mucDo = mucDo(a, cfg);
+      var a = addChuaNhap(aggDay(ix, ymd, g.filter), g.filter); a.key = g.key; a.label = g.label; a.mucDo = mucDo(a, cfg);
       a.soBPTong = ix.active.filter(g.filter).length; return a;
     });
     var bienDong = rows.filter(function (r) { return r.daNhap && (r.moi > 0 || r.nghiViec > 0); }).map(function (r) {
@@ -360,11 +372,12 @@ var NSCore = (function () {
     var L = [];
     L.push('BÁO CÁO NHÂN SỰ NGÀY ' + fmtDate(rep.ngay) + ' (' + rep.thu + ')');
     L.push('Đã nhập: ' + rep.daNhap + '/' + rep.tongBP + ' bộ phận');
-    L.push('• Toàn công ty: quân số ' + fmtInt(t.quanSo) + ', hiện diện ' + fmtInt(t.hienDien) + ' (' + fmtPct(t.tyLe) + ')' +
+    L.push('• Toàn công ty: quân số ' + fmtInt(t.quanSo) + (t.quanSoChuaNhap ? ' (gồm ' + fmtInt(t.quanSoChuaNhap) + ' của bộ phận chưa nhập)' : '') +
+      ', hiện diện ' + fmtInt(t.hienDien) + '/' + fmtInt(t.quanSoNhap) + ' (' + fmtPct(t.tyLe) + ')' +
       (t.chenh !== null ? ', ' + fmtDelta(t.chenh) + ' điểm so với ' + fmtDate(rep.ngayTruoc) : ''));
     rep.groups.forEach(function (g) {
       if (g.nhom === 'tong' || g.soBP === 0) return;
-      L.push('• ' + g.label + ': ' + fmtInt(g.hienDien) + '/' + fmtInt(g.quanSo) + ' (' + fmtPct(g.tyLe) + ')');
+      L.push('• ' + g.label + ': ' + fmtInt(g.hienDien) + '/' + fmtInt(g.quanSoNhap) + ' (' + fmtPct(g.tyLe) + ')');
     });
     L.push('Nghỉ phép ' + fmtInt(t.tongVang) + ': chính thức ' + fmtInt(t.vangBC) + ', thời vụ ' + fmtInt(t.vangTV));
     if (t.diTC || t.denTC) L.push('Tăng cường: đi ' + fmtInt(t.diTC) + ', đến ' + fmtInt(t.denTC) + ' → thực tế làm việc ' + fmtInt(t.thucTe));
