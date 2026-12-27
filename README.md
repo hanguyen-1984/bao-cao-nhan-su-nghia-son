@@ -55,6 +55,8 @@ Tài khoản demo: `ADMIN`, `BGD`, `NM1-VP`, `NM1-X1`, `NM1-X2`, `NM1-KHO`, `NM2
 
 **Quản lý người dùng trên web** (Admin › Quản trị › **Người dùng & PIN**): thêm người dùng, đổi họ tên, vai trò, phạm vi (chọn đơn vị / xưởng / từng bộ phận), khóa hoặc mở tài khoản, và đặt PIN do Admin tự chọn hoặc bấm *Tạo PIN ngẫu nhiên*. PIN gồm đúng 6 chữ số, không dùng 6 số giống nhau hoặc dãy liên tiếp. PIN chỉ lưu dạng mã hóa, không ghi vào `LichSu`. Hệ thống không cho Admin tự khóa mình và luôn giữ ít nhất 1 Admin.
 
+**Danh mục, cấu hình, ngày nghỉ trên web** (Admin › Quản trị): tab **Danh mục bộ phận** để thêm bộ phận (mã tự tạo), sửa tên, xưởng, số gốc CT/TV, "Áp dụng từ", hiển thị riêng, ngừng dùng (không xóa bộ phận đã có số liệu). Đổi số gốc của bộ phận đã có số liệu bắt buộc chọn ngày áp dụng; hệ thống tự tính lại quân số cuốn chiếu. Tab **Cấu hình & ngày nghỉ**: giờ chốt, cho sửa trong ngày, ngày nghỉ trong tuần, ngưỡng đỏ/vàng (%), số giờ giữ đăng nhập, xem công khai, tên NM1/NM2, và danh sách ngày nghỉ lễ. Mọi thay đổi ghi vào `LichSu`. Vẫn có thể sửa trực tiếp trong Google Sheet nếu cần.
+
 **Xem không cần đăng nhập** (`CauHinh` › `XEM_CONG_KHAI = TRUE`, mặc định): ai mở trang cũng xem được Dashboard và Báo cáo. Nhập liệu và Quản trị vẫn phải đăng nhập (nút **Đăng nhập nhập liệu** trên cùng). Đặt `FALSE` để bắt buộc đăng nhập lại cho cả phần xem. Lưu ý: số liệu xem công khai gồm quân số, nghỉ phép, tên bộ phận và tên người nhập.
 
 **Tự đổi PIN**: mọi người dùng bấm **Đổi PIN** trên thanh trên cùng, nhập PIN hiện tại và PIN mới.

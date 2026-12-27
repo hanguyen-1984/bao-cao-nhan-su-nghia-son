@@ -32,6 +32,7 @@ Thay file Excel `Mau_nhap_so_lieu_nhan_su_hang_ngay_NM1_NM2_2.xlsx` bằng một
 | Dashboard (19/11/2026) | Bộ chọn Tất cả (mặc định) / Chỉ NM1 / Chỉ NM2 / Kho Thanh Bình. |
 | Người dùng (19/11/2026) | Admin quản lý người dùng, phạm vi và đặt PIN trên web (Quản trị › Người dùng & PIN); mọi người tự đổi PIN. |
 | Xem báo cáo (21/11/2026) | Dashboard và Báo cáo xem **công khai, không cần đăng nhập** (`XEM_CONG_KHAI = TRUE`). Nhập liệu và Quản trị vẫn đăng nhập bằng mã + PIN. |
+| Danh mục & cấu hình (21/11/2026) | Admin sửa DanhMuc, CauHinh, NgayNghi ngay trên web (Quản trị › Danh mục bộ phận / Cấu hình & ngày nghỉ). Bộ phận không xóa, chỉ ngừng dùng. |
 
 ## 4. Việc còn lại (đánh dấu bước đã làm)
 Thứ tự làm, chi tiết xem `README.md` mục 3:
