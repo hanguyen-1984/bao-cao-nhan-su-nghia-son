@@ -51,7 +51,7 @@ const ix = C.buildIndex({danhMuc:dm, records:all, cfg:{NGUONG_DO:0.9, NGUONG_VAN
 const r = C.dailyReport(ix, '2026-11-17');
 const tot = r.groups.find(g=>g.key==='ALL');
 assert.equal(r.daNhap, 2); assert.equal(r.tongBP, 3); assert.deepEqual(r.chuaNhap, ['NM1 - KHO THANH BÌNH']);
-assert.equal(tot.quanSo, 38-1 + 35); assert.equal(tot.hienDien, 36 + 35); 
+assert.equal(tot.quanSoNhap, 38-1 + 35); assert.equal(tot.quanSo, 38-1 + 35 + 33, 'gồm Kho Thanh Bình chưa nhập (cuốn chiếu 2+31)'); assert.equal(tot.hienDien, 36 + 35); 
 assert.equal(r.ngayTruoc, '2026-11-16'); assert.equal(tot.thucTe, 36 + 35); assert.equal(tot.gioTC, 8);
 assert.ok(/Tăng cường: đi 2, đến 2/.test(r.banTin) && /4 người, 8 giờ/.test(r.banTin), r.banTin);
 const nm1 = r.groups.find(g=>g.key==='NM1'); assert.equal(nm1.soBP, 1); assert.equal(nm1.soBPTong, 2);
@@ -69,3 +69,19 @@ const chain = [rec('2026-11-16','NM1-01',34,4,{moiBC:3}), rec('2026-11-17','NM1-
 const ch = C.recalcChain(dm[0], chain, '2026-11-16');
 assert.equal(ch.length, 2); assert.equal(chain[1].bcDau, 37); assert.equal(chain[2].bcDau, 36);
 console.log('core tests OK');
+// Bộ phận chưa nhập vẫn được cộng quân số cuốn chiếu vào tổng đầu ngày; tỷ lệ chỉ tính bộ phận đã nhập
+{
+  const recs2 = [rec('2026-12-22','NM1-01',34,4,{moiTV:1}), rec('2026-12-22','NM2-01',22,12,{nvBC:1}),
+                 rec('2026-12-23','NM1-01',34,5,{vangBC:2})];
+  const ix2 = C.buildIndex({danhMuc:dm, records:recs2, cfg:{}, ngayNghi:[]});
+  const r2 = C.dailyReport(ix2, '2026-12-23');
+  const g1 = r2.groups.find(g=>g.key==='NM1'), g2 = r2.groups.find(g=>g.key==='NM2'), gt = r2.groups.find(g=>g.key==='ALL');
+  assert.equal(g2.soBP, 0); assert.equal(g2.tongDau, 33, 'NM2 chưa nhập: đầu ngày = cuối ngày trước (22+12−1)');
+  assert.equal(g2.quanSo, 33); assert.equal(g2.tyLe, null);
+assert.equal(g1.tongDau, 39 + 33, 'NM1 gồm Kho Thanh Bình chưa nhập (số gốc 2+31)');
+  assert.equal(g1.quanSoNhap, 39); assert.equal(g1.tyLe, 37/39);
+  assert.equal(gt.tongDau, 39 + 33 + 33); assert.equal(gt.quanSoChuaNhap, 66);
+  const nm2row = r2.rows.find(x=>x.maBP==='NM2-01'); assert.equal(nm2row.quanSo, 33);
+  assert.ok(/gồm 66/.test(r2.banTin), r2.banTin);
+  console.log('carry-forward tests OK');
+}

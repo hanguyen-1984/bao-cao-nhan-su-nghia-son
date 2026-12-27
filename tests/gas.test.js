@@ -150,6 +150,45 @@ assert.equal(sheets.NhapLieu.data.find(r => r[0]==='2026-11-18' && r[1]==='NM1-1
   assert.ok(!sheets.LichSu.data.some(r => r.join('|').includes('975310') || r.join('|').includes('246810')), 'PIN không bị ghi vào lịch sử');
   assert.ok(sheets.LichSu.data.some(r => r[2] === 'Thêm người dùng'));
 }
+// Danh mục, cấu hình, ngày nghỉ trên web
+{
+  const tA = ok(call({action:'login', ma:'ADMIN', pin:pins['ADMIN']})).token;
+  fail(call({action:'catalog', token:tBgd}), /không có quyền/); fail(call({action:'catalog'}), /AUTH/);
+  let K = ok(call({action:'catalog', token:tA}));
+  assert.equal(K.danhMuc.length, 40); assert.ok(K.cauHinh.some(c => c.khoa === 'XEM_CONG_KHAI'));
+  // thêm bộ phận
+  fail(call({action:'danhMucSave', token:tA, moi:true, donVi:'NM1', xuong:'X1', boPhan:'NM1 - TCBG', bcGoc:1, tvGoc:0}), /cùng tên/);
+  fail(call({action:'danhMucSave', token:tA, moi:true, donVi:'NM1', xuong:'X1', boPhan:'NM1 - SƠN', bcGoc:-1, tvGoc:0}), /số nguyên/);
+  K = ok(call({action:'danhMucSave', token:tA, moi:true, donVi:'NM1', xuong:'x1', boPhan:'NM1 - SƠN', bcGoc:12, tvGoc:3, ghiChu:'mới'}));
+  const son = K.danhMuc.find(b => b.boPhan === 'NM1 - SƠN'); assert.equal(son.maBP, 'NM1-20'); assert.equal(son.xuong, 'X1');
+  assert.ok(ok(call({action:'entryForm', token:tA})).rows.some(r => r.maBP === 'NM1-20' && r.bcDau === 12 && r.tvDau === 3));
+  // đổi số gốc của bộ phận đã có số liệu → bắt buộc áp dụng từ, và tính lại cuốn chiếu
+  const tc = K.danhMuc.find(b => b.maBP === 'NM1-11'); assert.ok(tc.soNgayDuLieu >= 2);
+  fail(call({action:'danhMucSave', token:tA, maBP:'NM1-11', xuong:tc.xuong, boPhan:tc.boPhan, bcGoc:60, tvGoc:tc.tvGoc, apDung:''}), /Áp dụng từ/);
+  fail(call({action:'danhMucSave', token:tA, maBP:'NM1-11', xuong:tc.xuong, boPhan:tc.boPhan, bcGoc:60, tvGoc:tc.tvGoc, apDung:'2026-12-30'}), /sau hôm nay/);
+  K = ok(call({action:'danhMucSave', token:tA, maBP:'NM1-11', xuong:tc.xuong, boPhan:tc.boPhan, bcGoc:60, tvGoc:tc.tvGoc, apDung:'2026-11-18', dangDung:true}));
+  assert.match(K.msg, /tính lại quân số 1 ngày/);
+  assert.equal(sheets.NhapLieu.data.find(r => r[0]==='2026-11-18' && r[1]==='NM1-11')[5], 60);
+  // ngừng dùng
+  ok(call({action:'danhMucSave', token:tA, maBP:'NM1-20', xuong:'X1', boPhan:'NM1 - SƠN', bcGoc:12, tvGoc:3, dangDung:false}));
+  assert.ok(!ok(call({action:'entryForm', token:tA})).rows.some(r => r.maBP === 'NM1-20'));
+  // cấu hình
+  const base = {GIO_CHOT:'23:59', PHIEN_GIO:6, NGUONG_DO:0.9, NGUONG_VANG:0.95, NGAY_NGHI_TUAN:'CN', CHO_SUA_TRONG_NGAY:true, XEM_CONG_KHAI:true, TEN_NM1:'A', TEN_NM2:'B'};
+  fail(call({action:'cauHinhSave', token:tA, values:Object.assign({}, base, {GIO_CHOT:'25:00'})}), /Giờ chốt/);
+  fail(call({action:'cauHinhSave', token:tA, values:Object.assign({}, base, {NGUONG_DO:0.97})}), /ngưỡng vàng/);
+  fail(call({action:'cauHinhSave', token:tA, values:Object.assign({}, base, {NGAY_NGHI_TUAN:'CN,T8'})}), /CN, T2/);
+  K = ok(call({action:'cauHinhSave', token:tA, values:Object.assign({}, base, {GIO_CHOT:'21:30', NGAY_NGHI_TUAN:'T7,CN', NGUONG_DO:0.85})}));
+  assert.equal(K.cfg.GIO_CHOT, '21:30'); assert.equal(K.cfg.NGUONG_DO, 0.85);
+  ok(call({action:'cauHinhSave', token:tA, values:Object.assign({}, base, {XEM_CONG_KHAI:false})}));
+  fail(call({action:'dashboard'}), /AUTH/);
+  ok(call({action:'cauHinhSave', token:tA, values:base})); ok(call({action:'dashboard'}));
+  // ngày nghỉ
+  K = ok(call({action:'ngayNghiSave', token:tA, ngay:'2027-01-01', lyDo:'Tết Dương lịch'}));
+  K = ok(call({action:'ngayNghiSave', token:tA, ngay:'2026-12-31', lyDo:'Nghỉ bù'}));
+  assert.deepEqual(K.ngayNghi.map(n => n.ngay), ['2026-12-31', '2027-01-01']);
+  K = ok(call({action:'ngayNghiSave', token:tA, ngay:'2026-12-31', xoa:true})); assert.deepEqual(K.ngayNghi.map(n => n.ngay), ['2027-01-01']);
+  assert.ok(sheets.LichSu.data.some(r => r[2] === 'Sửa cấu hình') && sheets.LichSu.data.some(r => r[2] === 'Thêm bộ phận'));
+}
 // Chuyển dữ liệu cấu trúc cũ (v1) sang v2
 {
   const M = makeGlobals(), c2 = vm.createContext(M.g);
